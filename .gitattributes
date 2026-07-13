@@ -1,1 +1,2 @@
 *.wav filter=lfs diff=lfs merge=lfs -text
+/.vs/Audio2Face-3D-SDK/v17/ipch/AutoPCH/75ab4045acc7019/MAIN.ipch filter=lfs diff=lfs merge=lfs -text

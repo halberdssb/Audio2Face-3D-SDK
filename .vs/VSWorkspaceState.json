@@ -1,0 +1,18 @@
+{
+  "OutputFoldersPerTargetSystem": {
+    "Local Machine": [
+      "out\\build\\x64-Debug",
+      "out\\install\\x64-Debug"
+    ]
+  },
+  "ExpandedNodes": [
+    "",
+    "\\audio2face-sdk",
+    "\\audio2face-sdk\\source",
+    "\\audio2face-sdk\\source\\samples",
+    "\\audio2face-sdk\\source\\samples\\sample-a2f-executor",
+    "\\_build\\audio2face-sdk"
+  ],
+  "SelectedNode": "\\audio2face-sdk\\source\\samples\\sample-a2f-executor\\main.cpp",
+  "PreviewInSolutionExplorer": false
+}

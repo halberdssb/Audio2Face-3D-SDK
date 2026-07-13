@@ -260,6 +260,19 @@ Check out the provided samples to see example code and typical use cases for the
 ### Hugging Face Pretrained Models & Custom Training
 Browse the [Audio2Face-3D Hugging Face Collection](https://huggingface.co/collections/nvidia/audio2face-3d-6865d22d6daec4ac85887b17) for available models compatible with this SDK, or use the [Audio2Face-3D Training Framework](https://github.com/NVIDIA/Audio2Face-3D-Training-Framework) to customize and train your own models!
 
+# Websocket & Unity Implementation
+
+All current websocket integration has been added to .\audio2face-sdk\source\samples\sample-a2f-executor. Running this script will output a JSON file for each frame of animation from the SDK in this format:
+
+{
+    "frame": [frame number]
+    "type": "blendshapes"
+    "weights": [output of all blendshape weights (0.0-1.0) in index order printed at beginning of output]
+}
+
+Running this file in Visual Studio will open a terminal window showing the expected output for easy testing.
+
+Input payload formatting to run the modified sample file from the websocket can be found in the steel-pipe README under "Generate Lipsync".
 
 # Citation
 

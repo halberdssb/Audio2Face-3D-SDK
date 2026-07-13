@@ -21,9 +21,11 @@
 
 #include "audio2face/audio2face.h"
 #include "audio2x/cuda_utils.h"
-
+#include "audio2face/blendshape_solver.h"
 #include <cstdint>
 #include "AudioFile.h"
+#include <cuda_runtime.h>
+#include "json.hpp"
 
 #include <any>
 #include <iostream>
@@ -37,7 +39,7 @@
   {                                                                            \
     std::error_code error = (func);                                            \
     if (error) {                                                               \
-      std::cout << "Error (" << __LINE__ << "): Failed to execute: " << #func; \
+          std::cout << "Error (" << __LINE__ << "): Failed to execute: " << #func; \
       std::cout << ", Reason: "<< error.message() << std::endl;                \
       exit(1);                                                                 \
     }                                                                          \
@@ -154,14 +156,116 @@ void RunExecutorOffline(
   // In this example, it simply counts the number of frames processed.
   struct GeometryExecutorCallbackData {
     std::vector<std::size_t> frameIndices;
+    nva2f::IBlendshapeSolver* solver;
+    UniquePtr<nva2f::IJobRunner> jobRunner;
   };
+
+  const char* path = TEST_DATA_DIR "_data/generated/audio2face-sdk/samples/data/multi-diffusion/bs_skin_Mark.npz";
+  auto solverData = ToUniquePtr(nva2f::ReadBlendshapeSolverData(path));
+
+  // Create blendshape solver and job runner for blendshape conversion
+  auto solver =
+      ToUniquePtr(nva2f::CreateBlendshapeSolver(false));
+
+  auto jobRunner =
+      ToUniquePtr(
+          nva2f::CreateThreadPoolJobRunner(1));
+  solver->SetCudaStream(geometryExecutorBundle->GetCudaStream().Data());
+  solver->SetJobRunner(jobRunner.get());
+
+  solver->SetBlendshapeData(
+      solverData->GetBlendshapeSolverDataView());
+
+  solver->Prepare();
+
+  // =========== Start weight solver debug
+
+  std::vector<float> inputWeights(
+      solver->NumBlendshapePoses(), 0.0f);
+
+  inputWeights[17] = 0.5f;
+
+  std::vector<float> generatedPose(
+      solver->PoseSize());
+
+  auto evalErr = solver->EvaluatePose(
+      nva2x::HostTensorFloatConstView{
+          inputWeights.data(),
+          inputWeights.size()
+      },
+      nva2x::HostTensorFloatView{
+          generatedPose.data(),
+          generatedPose.size()
+      }
+  );
+
+  // =========== End
+
+  std::cerr << "Blendshape Output Indexes: " << std::endl;
+
+  for (int i = 0; i < solver->NumBlendshapePoses(); i++)
+  {
+      std::cerr
+          << i
+          << ": "
+          << solver->GetPoseName(i)
+          << std::endl;
+  }
+
+
   GeometryExecutorCallbackData callbackData;
   callbackData.frameIndices.resize(nbTracks, 0);
+  callbackData.solver = solver.get();
+
   auto callback = [](void* userdata, const nva2f::IGeometryExecutor::Results& results) {
-    auto& data = *static_cast<GeometryExecutorCallbackData*>(userdata);
-    data.frameIndices[results.trackIndex]++;
-    return true;
-  };
+      auto& data = *static_cast<GeometryExecutorCallbackData*>(userdata);
+      data.frameIndices[results.trackIndex]++;
+
+      std::vector<float> blendshapeWeights(data.solver->NumBlendshapePoses());
+      nva2x::HostTensorFloatView blendshapeWeightView(
+          blendshapeWeights.data(),
+          blendshapeWeights.size()
+      );
+
+      auto err =
+          data.solver->Solve(
+              results.skinGeometry,
+              blendshapeWeightView);
+
+      if (err)
+      {
+          std::cerr
+              << "Solve error: "
+              << err.message()
+              << std::endl;
+      }
+      
+      using json = nlohmann::json;
+      json message;
+
+      // Only track 0 outputs JSON currently - other tracks seem to output same data and fall off before audio clip ends
+      if (results.trackIndex == 0)
+      {
+          message["type"] = "blendshapes";
+
+          //std::cerr << "Track " << results.trackIndex << " processed frame " << data.frameIndices[results.trackIndex] << std::endl;
+          message["frame"] = data.frameIndices[results.trackIndex];
+          message["weights"] = json::array();
+
+          for (size_t i = 0; i < blendshapeWeights.size(); i++)
+          {
+              message["weights"].push_back(blendshapeWeights[i]);
+              //std::cerr << data.solver->GetPoseName(i) << ": " << blendshapeWeights[i] << std::endl;
+          }
+
+          // IMPORTANT: JSON ONLY on stdout
+          std::cout << message.dump() << std::endl;
+      }
+
+
+      return true;
+      };
+
   CHECK_RESULT(geometryExecutorBundle->GetExecutor().SetResultsCallback(callback, &callbackData));
 
   // Then, load all the audio and accumulate it.
@@ -214,25 +318,19 @@ void RunDiffusionBundleOffline() {
 
 
 int main(void) {
-  std::cout << "================================================" << std::endl;
-  std::cout << "    Audio2Face SDK Example" << std::endl;
-  std::cout << "    Audio2Face Multi-Track Executor" << std::endl;
-  std::cout << "================================================" << std::endl;
+std::cerr << "================================================" << std::endl;
+std::cerr << "    Audio2Face SDK Example" << std::endl;
+std::cerr << "    Audio2Face Multi-Track Executor" << std::endl;
+std::cerr << "================================================" << std::endl;
 
-  constexpr int deviceID = 0;
-  CHECK_RESULT(nva2x::SetCudaDeviceIfNeeded(deviceID));
+std::cerr << "\nRunning diffusion bundle offline...\n" << std::endl;
+RunDiffusionBundleOffline();
+std::cerr << "\nDone.\n" << std::endl;
 
-  std::cout << "\nRunning regression bundle offline...\n" << std::endl;
-  RunRegressionBundleOffline();
-  std::cout << "\nDone.\n" << std::endl;
+std::cerr << "================================================" << std::endl;
+std::cerr << "    Finished" << std::endl;
+std::cerr << "================================================" << std::endl;
 
-  std::cout << "\nRunning diffusion bundle offline...\n" << std::endl;
-  RunDiffusionBundleOffline();
-  std::cout << "\nDone.\n" << std::endl;
-
-  std::cout << "================================================" << std::endl;
-  std::cout << "    Finished" << std::endl;
-  std::cout << "================================================" << std::endl;
 
   return 0;
 }
